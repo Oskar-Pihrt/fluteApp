@@ -147,29 +147,47 @@ describe('scales', () => {
 })
 
 describe('sheetReading', () => {
+  const flatsOf = (fifths: number) => fifths < 0
+
   it('draws four notes the staff can show, never the same one twice running', () => {
-    for (let seed = 1; seed < 40; seed++) {
-      const set = sheetReading(FLUTE, {}, seededRandom(seed))
-      expect(set).toHaveLength(4)
-      set.forEach((s, i) => {
+    for (let seed = 1; seed < 60; seed++) {
+      const { steps } = sheetReading(FLUTE, {}, seededRandom(seed))
+      expect(steps).toHaveLength(4)
+      steps.forEach((s, i) => {
         expect(FLUTE).toContain(s.midi)
         expect(Note.midi(s.note)).toBe(s.midi)
         expect(s.midi).toBeGreaterThanOrEqual(57) // A3: two ledger lines below
-        expect(s.midi).toBeLessThanOrEqual(84) // C6: two ledger lines above
-        if (i) expect(s.midi).not.toBe(set[i - 1].midi)
+        expect(s.midi).toBeLessThanOrEqual(85) // C6 on the second ledger line; D♭6 just above it
+        if (i) expect(s.midi).not.toBe(steps[i - 1].midi)
       })
     }
   })
 
-  it('is repeatable from a seed and spells accidentals both ways', () => {
+  it('is repeatable from a seed and uses every key from four flats to four sharps', () => {
     expect(sheetReading(FLUTE, {}, seededRandom(7))).toEqual(sheetReading(FLUTE, {}, seededRandom(7)))
-    const names = Array.from({ length: 60 }, (_, i) => sheetReading(FLUTE, {}, seededRandom(i)).map((s) => s.note)).flat()
-    expect(names.some((n) => n.includes('#'))).toBe(true)
-    expect(names.some((n) => /^[A-G]b/.test(n))).toBe(true)
+    const keys = new Set(Array.from({ length: 200 }, (_, i) => sheetReading(FLUTE, {}, seededRandom(i)).fifths))
+    expect([...keys].sort((a, b) => a - b)).toEqual([-4, -3, -2, -1, 0, 1, 2, 3, 4])
+  })
+
+  it('spells a flat key with flats and a sharp key with sharps, and keeps mostly to the key', () => {
+    let inKey = 0
+    let total = 0
+    for (let seed = 0; seed < 300; seed++) {
+      const { fifths, steps } = sheetReading(FLUTE, {}, seededRandom(seed))
+      const tonic = (((fifths * 7) % 12) + 12) % 12
+      for (const s of steps) {
+        if (fifths < 0) expect(s.note).not.toContain('#')
+        if (fifths > 0) expect(s.note).not.toMatch(/^[A-G]b/)
+        total++
+        if ([0, 2, 4, 5, 7, 9, 11].includes((((s.midi - tonic) % 12) + 12) % 12)) inKey++
+      }
+    }
+    expect(flatsOf(-1)).toBe(true)
+    expect(inKey / total).toBeGreaterThan(0.7)
   })
 
   it('falls back to the whole range when none of it sits near the staff', () => {
     const high = Array.from({ length: 12 }, (_, i) => 96 + i)
-    expect(sheetReading(high, {}, seededRandom(1))).toHaveLength(4)
+    expect(sheetReading(high, {}, seededRandom(1)).steps).toHaveLength(4)
   })
 })
