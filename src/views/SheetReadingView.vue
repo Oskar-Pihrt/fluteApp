@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Note } from 'tonal'
 import KeyChart from '@/components/KeyChart.vue'
 import NoteBadge from '@/components/NoteBadge.vue'
 import PianoKeyboard from '@/components/PianoKeyboard.vue'
-import ReadingStaff, { type ReadingNoteState } from '@/components/ReadingStaff.vue'
+import ScoreView from '@/components/ScoreView.vue'
 import { fingeringsForNote, noteLabel, noteRange } from '@/domain/lookup'
 import { SHEET_READING_TITLE, sheetReading, type Step } from '@/domain/practice'
+import type { Score } from '@/score/model'
+import { fromPitchList, notesOf } from '@/score/ops'
 import { usePracticeStore } from '@/stores/practice'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -30,6 +32,9 @@ const range = computed(() => noteRange(context.value).map((entry) => entry.midi)
 const sessionStarted = performance.now()
 
 const steps = ref<Step[]>([])
+/** The piece, drawn by the same engraver as a saved sheet. */
+const score = shallowRef<Score>(fromPitchList([]))
+const noteIds = ref<string[]>([])
 const index = ref(0)
 /** Per note: not read on the first try (a wrong key, or shown). */
 const missed = ref<boolean[]>([])
@@ -42,6 +47,8 @@ const step = computed(() => steps.value[index.value] ?? null)
 
 function build() {
   steps.value = sheetReading(range.value, practice.recordsFor(settings.instrumentId).reading, Math.random)
+  score.value = fromPitchList(steps.value.map((s) => ({ note: s.note, source: 'manual' as const })))
+  noteIds.value = notesOf(score.value).map((n) => n.id)
   index.value = 0
   missed.value = steps.value.map(() => false)
   shown.value = 0
@@ -51,18 +58,9 @@ function build() {
 }
 build()
 
-const staffNotes = computed(() =>
-  steps.value.map((s, i) => ({
-    note: s.note,
-    state: (finished.value || i < index.value
-      ? 'done'
-      : i === index.value
-        ? wrong.value
-          ? 'wrong'
-          : 'current'
-        : 'pending') as ReadingNoteState,
-  })),
-)
+/** The note being asked is green, as a selected note is on a sheet; a wrong key turns it amber. */
+const selectedId = computed(() => (finished.value || wrong.value ? null : (noteIds.value[index.value] ?? null)))
+const flagged = computed(() => (wrong.value && !finished.value && noteIds.value[index.value] ? [noteIds.value[index.value]] : []))
 
 /** The black keys are labelled the way the current note is written. */
 const flats = computed(() => !!step.value && /^[A-G]b/.test(step.value.note))
@@ -130,9 +128,7 @@ onBeforeUnmount(() => practice.addTime((performance.now() - sessionStarted) / 10
     </p>
 
     <template v-else>
-      <section class="shrink-0 border border-ink-700 bg-ink-900 py-3">
-        <ReadingStaff :notes="staffNotes" />
-      </section>
+      <ScoreView class="shrink-0" :score="score" :selected-id="selectedId" :flagged="flagged" />
 
       <!-- ── Finished ──────────────────────────────────────────────── -->
       <template v-if="finished">
@@ -172,11 +168,11 @@ onBeforeUnmount(() => practice.addTime((performance.now() - sessionStarted) / 10
           </div>
         </section>
         <p v-else class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 border border-ink-700 bg-ink-900 px-4 text-center">
-          <span class="text-sm text-ink-200">Which note is the boxed one?</span>
+          <span class="text-sm text-ink-200">Which note is the green one?</span>
           <span class="text-xs text-ink-400">Tap it on the keys — mind the octave.</span>
         </p>
 
-        <PianoKeyboard class="shrink-0" :context="context" :flats="flats" :highlight="revealed ? step.note : null" hint="tap the boxed note" @add="tap" />
+        <PianoKeyboard class="shrink-0" :context="context" :flats="flats" :highlight="revealed ? step.note : null" hint="tap the green note" @add="tap" />
 
         <button
           type="button"
