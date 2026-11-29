@@ -1,4 +1,5 @@
 import { Note } from 'tonal'
+import { staffPosition } from './staff'
 
 /**
  * Daily practice: what to play today, and the streak that rewards playing it.
@@ -36,6 +37,10 @@ export const IN_TUNE_CENTS = 50
 /** How far either side of the target the tuning bar and trace show. */
 export const TUNING_RANGE_CENTS = 100
 export const NOTES_COUNT = 20
+export const SHEET_READING_COUNT = 4
+export const SHEET_READING_TITLE = 'Sheet reading'
+/** Steps from the bottom line: two ledger lines below the staff and above it keep a note readable at a glance. */
+const READING_REACH = { low: -4, high: 12 } as const
 
 // ── Days ────────────────────────────────────────────────────────────────────
 
@@ -156,6 +161,28 @@ export function noteDrill(
     previous = chosen
   }
   return steps
+}
+
+/**
+ * One piece of sheet music to read: a few notes from the part of the range that
+ * sits on or near the treble staff (at most two ledger lines out), drawn like the
+ * notes drill — favouring the ones fumbled before, never the same note twice
+ * in a row — but with each accidental spelled at random as a sharp or a flat,
+ * since a page of music uses both.
+ */
+export function sheetReading(
+  range: readonly number[],
+  stats: NoteStats,
+  rng: () => number,
+  count = SHEET_READING_COUNT,
+): Step[] {
+  const readable = range.filter((midi) => {
+    const relative = staffPosition(Note.fromMidiSharps(midi))?.relative
+    return relative != null && relative >= READING_REACH.low && relative <= READING_REACH.high
+  })
+  return noteDrill(readable.length ? readable : range, stats, rng, count).map((s) =>
+    s.note.includes('#') && rng() < 0.5 ? { note: Note.fromMidi(s.midi), midi: s.midi } : s,
+  )
 }
 
 export interface ScaleKey {

@@ -1,0 +1,195 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { Note } from 'tonal'
+import KeyChart from '@/components/KeyChart.vue'
+import NoteBadge from '@/components/NoteBadge.vue'
+import PianoKeyboard from '@/components/PianoKeyboard.vue'
+import ReadingStaff, { type ReadingNoteState } from '@/components/ReadingStaff.vue'
+import { fingeringsForNote, noteLabel, noteRange } from '@/domain/lookup'
+import { SHEET_READING_TITLE, sheetReading, type Step } from '@/domain/practice'
+import { usePracticeStore } from '@/stores/practice'
+import { useSettingsStore } from '@/stores/settings'
+
+/**
+ * Sheet reading — one short piece of music at a time: a handful of quarter
+ * notes on a treble staff, answered on a piano keyboard, one note after another.
+ * A wrong key is told what it was and the note stays; "Show note" names the
+ * current note and its fingering and counts it as missed. The microphone isn't
+ * used: this trains reading, not playing. Free practice only, so it adds to the
+ * records and not to the streak.
+ */
+
+const practice = usePracticeStore()
+const settings = useSettingsStore()
+
+const instrument = computed(() => settings.instrument)
+const context = computed(() => settings.context)
+const range = computed(() => noteRange(context.value).map((entry) => entry.midi))
+
+const sessionStarted = performance.now()
+
+const steps = ref<Step[]>([])
+const index = ref(0)
+/** Per note: not read on the first try (a wrong key, or shown). */
+const missed = ref<boolean[]>([])
+const shown = ref(0)
+const revealed = ref(false)
+const wrong = ref<string | null>(null)
+const finished = ref(false)
+
+const step = computed(() => steps.value[index.value] ?? null)
+
+function build() {
+  steps.value = sheetReading(range.value, practice.recordsFor(settings.instrumentId).reading, Math.random)
+  index.value = 0
+  missed.value = steps.value.map(() => false)
+  shown.value = 0
+  revealed.value = false
+  wrong.value = null
+  finished.value = false
+}
+build()
+
+const staffNotes = computed(() =>
+  steps.value.map((s, i) => ({
+    note: s.note,
+    state: (finished.value || i < index.value
+      ? 'done'
+      : i === index.value
+        ? wrong.value
+          ? 'wrong'
+          : 'current'
+        : 'pending') as ReadingNoteState,
+  })),
+)
+
+/** The black keys are labelled the way the current note is written. */
+const flats = computed(() => !!step.value && /^[A-G]b/.test(step.value.note))
+const fingering = computed(() => (step.value ? (fingeringsForNote(step.value.note, context.value)[0] ?? null) : null))
+const chartHeight = computed(() => Math.round(Math.min(150, Math.max(90, (typeof window === 'undefined' ? 800 : window.innerHeight) * 0.17))))
+
+function tap(note: string) {
+  const current = step.value
+  if (!current || finished.value) return
+  if (Note.midi(note) === current.midi) {
+    practice.recordReading(settings.instrumentId, current.midi, missed.value[index.value])
+    wrong.value = null
+    revealed.value = false
+    index.value++
+    if (index.value >= steps.value.length) finished.value = true
+  } else {
+    missed.value[index.value] = true
+    wrong.value = note
+  }
+}
+
+function show() {
+  if (!step.value || revealed.value) return
+  missed.value[index.value] = true
+  shown.value++
+  wrong.value = null
+  revealed.value = true
+}
+
+const firstTry = computed(() => missed.value.filter((m) => !m).length)
+const overall = computed(() => {
+  const all = Object.values(practice.recordsFor(settings.instrumentId).reading)
+  const attempts = all.reduce((sum, s) => sum + s.attempts, 0)
+  const misses = all.reduce((sum, s) => sum + s.misses, 0)
+  return attempts ? Math.round(((attempts - misses) / attempts) * 100) : null
+})
+
+onBeforeUnmount(() => practice.addTime((performance.now() - sessionStarted) / 1000))
+</script>
+
+<template>
+  <div class="mx-auto flex h-svh max-w-xl flex-col gap-3 overflow-hidden px-4 pt-3 pb-[calc(0.75rem+var(--safe-bottom))] short:gap-2">
+    <header class="flex shrink-0 items-center gap-3">
+      <RouterLink
+        :to="{ name: 'practice' }"
+        class="flex h-11 w-11 shrink-0 items-center justify-center border border-ink-700 text-ink-200 transition-colors hover:border-ink-400"
+        aria-label="Stop practice"
+      >
+        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </RouterLink>
+      <div class="min-w-0 flex-1">
+        <h1 class="truncate text-base">{{ SHEET_READING_TITLE }}</h1>
+        <p class="text-xs text-ink-400">{{ finished ? 'Finished' : `note ${index + 1} of ${steps.length}` }}</p>
+      </div>
+    </header>
+
+    <div class="h-1.5 shrink-0 bg-ink-800">
+      <div class="h-full bg-accent-400 transition-[width]" :style="{ width: `${(index / Math.max(1, steps.length)) * 100}%` }" />
+    </div>
+
+    <p v-if="!steps.length" class="flex flex-1 items-center justify-center text-center text-sm text-ink-400">
+      The {{ instrument.noun }} has no notes in range to read.
+    </p>
+
+    <template v-else>
+      <section class="shrink-0 border border-ink-700 bg-ink-900 py-3">
+        <ReadingStaff :notes="staffNotes" />
+      </section>
+
+      <!-- ── Finished ──────────────────────────────────────────────── -->
+      <template v-if="finished">
+        <section class="flex min-h-0 flex-1 flex-col justify-center gap-2.5 border border-ink-700 bg-ink-900 p-4">
+          <h2 class="text-base">Sheet finished</h2>
+          <p class="flex justify-between text-sm"><span>First try</span><span class="font-semibold text-ink-50">{{ firstTry }} of {{ steps.length }}</span></p>
+          <p class="flex justify-between text-sm"><span>Notes shown</span><span class="font-semibold text-ink-50">{{ shown }}</span></p>
+          <div class="h-1.5 bg-ink-800"><div class="h-full bg-accent-400" :style="{ width: `${(firstTry / steps.length) * 100}%` }" /></div>
+          <p v-if="overall != null" class="text-xs text-ink-400">All your sheets: {{ overall }} % first try</p>
+        </section>
+        <div class="flex shrink-0 flex-col gap-2">
+          <button type="button" class="h-12 bg-accent-400 text-base font-semibold text-ink-950 transition-colors hover:bg-accent-300 active:bg-accent-500" @click="build">
+            Next sheet
+          </button>
+          <RouterLink :to="{ name: 'practice' }" class="flex h-12 items-center justify-center border border-ink-600 text-sm font-medium text-ink-200 transition-colors hover:border-accent-400">
+            Done
+          </RouterLink>
+        </div>
+      </template>
+
+      <!-- ── Reading ───────────────────────────────────────────────── -->
+      <template v-else-if="step">
+        <p
+          v-if="wrong && !revealed"
+          class="flex min-h-0 flex-1 items-center justify-center border border-amber-500/40 bg-amber-500/10 px-4 text-center text-sm text-amber-100"
+          aria-live="polite"
+        >
+          That was {{ noteLabel(wrong) }} — not this one. Try again.
+        </p>
+        <section v-else-if="revealed" class="flex min-h-0 flex-1 flex-col gap-2" aria-live="polite">
+          <p class="shrink-0 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+            Shown — counts as missed. Tap it on the keys to go on.
+          </p>
+          <div class="flex min-h-0 flex-1 items-center justify-center gap-6 border border-ink-700 bg-ink-900 px-4">
+            <NoteBadge :note="step.note" size="lg" />
+            <KeyChart v-if="fingering" :keys="fingering.keys" :partial="fingering.partial" :instrument="instrument" :height="chartHeight" />
+          </div>
+        </section>
+        <p v-else class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 border border-ink-700 bg-ink-900 px-4 text-center">
+          <span class="text-sm text-ink-200">Which note is the boxed one?</span>
+          <span class="text-xs text-ink-400">Tap it on the keys — mind the octave.</span>
+        </p>
+
+        <PianoKeyboard class="shrink-0" :context="context" :flats="flats" :highlight="revealed ? step.note : null" hint="tap the boxed note" @add="tap" />
+
+        <button
+          type="button"
+          class="flex h-11 shrink-0 items-center justify-center gap-2 border border-ink-600 text-sm font-medium text-ink-200 transition-colors hover:border-accent-400 disabled:opacity-40"
+          :disabled="revealed"
+          @click="show"
+        >
+          <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+          </svg>
+          Show note
+        </button>
+      </template>
+    </template>
+  </div>
+</template>

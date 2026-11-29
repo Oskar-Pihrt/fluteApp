@@ -16,7 +16,7 @@ describe('parsePractice', () => {
         bestStreak: -3,
         totalSeconds: 600,
         training: { day: '2026-10-26', partsDone: 9 },
-        records: { flute: { bestHold: { '69': 12.5, '70': 'long' }, notes: { '62': { attempts: 3, misses: 5 } }, scalesDone: ['G-major', 1] } },
+        records: { flute: { bestHold: { '69': 12.5, '70': 'long' }, notes: { '62': { attempts: 3, misses: 5 } }, reading: { '70': { attempts: 2, misses: 1 }, '71': 'x' }, scalesDone: ['G-major', 1] } },
         metronomeBpm: 500,
         hideFingering: 'yes',
       }),
@@ -28,6 +28,7 @@ describe('parsePractice', () => {
     expect(parsed.records.flute).toEqual({
       bestHold: { '69': 12.5 },
       notes: { '62': { attempts: 3, misses: 3 } },
+      reading: { '70': { attempts: 2, misses: 1 } },
       scalesDone: ['G-major'],
     })
     expect(parsed.metronomeBpm).toBe(160)
@@ -78,11 +79,14 @@ describe('practice store', () => {
     expect(store.recordHold('flute', 69, 5)).toBe(false)
     store.recordNote('flute', 62, true)
     store.recordNote('flute', 62, false)
+    store.recordReading('flute', 70, true)
+    store.recordReading('flute', 70, false)
     store.recordScale('flute', 'G-major')
     store.recordScale('flute', 'G-major')
     expect(store.recordsFor('flute')).toEqual({
       bestHold: { '69': 6.2 },
       notes: { '62': { attempts: 2, misses: 1 } },
+      reading: { '70': { attempts: 2, misses: 1 } },
       scalesDone: ['G-major'],
     })
     expect(store.recordsFor('altoSax').scalesDone).toEqual([])

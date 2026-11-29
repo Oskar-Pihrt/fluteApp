@@ -39,6 +39,13 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Practice', fit: true },
   },
   {
+    // Before `:exercise`, or it would be taken for one.
+    path: '/practice/sheet-reading',
+    name: 'sheetReading',
+    component: () => import('@/views/SheetReadingView.vue'),
+    meta: { title: 'Practice', parent: 'practice', immersive: true },
+  },
+  {
     path: '/practice/:exercise',
     name: 'practiceSession',
     component: () => import('@/views/PracticeSessionView.vue'),
