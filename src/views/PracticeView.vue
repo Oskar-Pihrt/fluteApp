@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { noteRange } from '@/domain/lookup'
 import {
   EXERCISE_TITLES,
@@ -8,6 +8,7 @@ import {
   scaleName,
   scaleSteps,
   SCALE_KEYS,
+  SHEET_READING_TITLE,
   TRAINING,
   type ExerciseId,
 } from '@/domain/practice'
@@ -72,10 +73,19 @@ const keysDone = computed(() => {
   return `${records.value.scalesDone.length} of ${playable} keys`
 })
 
-const FREE: { id: ExerciseId; record: () => string }[] = [
-  { id: 'longTones', record: () => bestHold.value },
-  { id: 'notes', record: () => hitRate.value },
-  { id: 'scale', record: () => keysDone.value },
+const readingRate = computed(() => {
+  const all = Object.values(records.value.reading)
+  const attempts = all.reduce((sum, s) => sum + s.attempts, 0)
+  if (!attempts) return 'no record yet'
+  const misses = all.reduce((sum, s) => sum + s.misses, 0)
+  return `${Math.round(((attempts - misses) / attempts) * 100)} % first try`
+})
+
+const FREE: { to: RouteLocationRaw; title: string; record: () => string }[] = [
+  { to: { name: 'practiceSession', params: { exercise: 'longTones' } }, title: EXERCISE_TITLES.longTones, record: () => bestHold.value },
+  { to: { name: 'practiceSession', params: { exercise: 'notes' } }, title: EXERCISE_TITLES.notes, record: () => hitRate.value },
+  { to: { name: 'practiceSession', params: { exercise: 'scale' } }, title: EXERCISE_TITLES.scale, record: () => keysDone.value },
+  { to: { name: 'sheetReading' }, title: SHEET_READING_TITLE, record: () => readingRate.value },
 ]
 </script>
 
@@ -170,11 +180,11 @@ const FREE: { id: ExerciseId; record: () => string }[] = [
       <h2 class="text-xs font-semibold uppercase tracking-wider text-ink-400">Free practice</h2>
       <RouterLink
         v-for="item in FREE"
-        :key="item.id"
-        :to="{ name: 'practiceSession', params: { exercise: item.id } }"
+        :key="item.title"
+        :to="item.to"
         class="flex min-h-11 items-center justify-between gap-3 border-b border-ink-800 py-2 text-sm text-ink-200 transition-colors hover:text-ink-50"
       >
-        {{ EXERCISE_TITLES[item.id] }}
+        {{ item.title }}
         <span class="text-xs text-ink-400">{{ item.record() }}</span>
       </RouterLink>
     </section>

@@ -9,6 +9,8 @@ export interface InstrumentRecords {
   /** Longest in-tune hold per written MIDI note, seconds. */
   bestHold: Record<string, number>
   notes: NoteStats
+  /** Sheet reading, per written MIDI note: how often asked, how often not read first try. */
+  reading: NoteStats
   /** Scales played through, by `keyId`. */
   scalesDone: string[]
 }
@@ -44,18 +46,24 @@ function defaults(): PersistedPractice {
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0)
 
+function parseNoteStats(raw: unknown): NoteStats {
+  const stats: NoteStats = {}
+  for (const [key, value] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    if (!value || typeof value !== 'object') continue
+    const attempts = count(value.attempts)
+    if (attempts) stats[key] = { attempts, misses: Math.min(count(value.misses), attempts) }
+  }
+  return stats
+}
+
 function parseRecords(raw: unknown): InstrumentRecords {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<InstrumentRecords>
   const bestHold: Record<string, number> = {}
   for (const [key, value] of Object.entries(r.bestHold ?? {})) if (count(value)) bestHold[key] = value
-  const notes: NoteStats = {}
-  for (const [key, value] of Object.entries(r.notes ?? {})) {
-    if (!value || typeof value !== 'object') continue
-    const attempts = count(value.attempts)
-    if (attempts) notes[key] = { attempts, misses: Math.min(count(value.misses), attempts) }
-  }
+  const notes = parseNoteStats(r.notes)
+  const reading = parseNoteStats(r.reading)
   const scalesDone = Array.isArray(r.scalesDone) ? [...new Set(r.scalesDone.filter((k) => typeof k === 'string'))] : []
-  return { bestHold, notes, scalesDone }
+  return { bestHold, notes, reading, scalesDone }
 }
 
 /** Tolerates missing, corrupt or older data by falling back to defaults per field. */
@@ -131,7 +139,7 @@ export const usePracticeStore = defineStore('practice', () => {
   const nextPart = computed<ExerciseId | null>(() => TRAINING[partsDone.value] ?? null)
 
   function recordsFor(instrumentId: string): InstrumentRecords {
-    if (!records.value[instrumentId]) records.value[instrumentId] = { bestHold: {}, notes: {}, scalesDone: [] }
+    if (!records.value[instrumentId]) records.value[instrumentId] = { bestHold: {}, notes: {}, reading: {}, scalesDone: [] }
     return records.value[instrumentId]
   }
 
@@ -163,6 +171,13 @@ export const usePracticeStore = defineStore('practice', () => {
     const r = recordsFor(instrumentId)
     const item = r.notes[String(midi)] ?? { attempts: 0, misses: 0 }
     r.notes[String(midi)] = { attempts: item.attempts + 1, misses: item.misses + (missed ? 1 : 0) }
+  }
+
+  /** One note of a sheet read: `missed` when it wasn't the first key tapped, or it was shown. */
+  function recordReading(instrumentId: string, midi: number, missed: boolean) {
+    const r = recordsFor(instrumentId)
+    const item = r.reading[String(midi)] ?? { attempts: 0, misses: 0 }
+    r.reading[String(midi)] = { attempts: item.attempts + 1, misses: item.misses + (missed ? 1 : 0) }
   }
 
   function recordScale(instrumentId: string, key: string) {
@@ -212,6 +227,7 @@ export const usePracticeStore = defineStore('practice', () => {
     addTime,
     recordHold,
     recordNote,
+    recordReading,
     recordScale,
   }
 })

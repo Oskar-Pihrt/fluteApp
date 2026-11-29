@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Note } from 'tonal'
 import { type InstrumentContext, noteRange } from '@/domain/lookup'
 
@@ -14,6 +14,8 @@ const props = defineProps<{
   flats?: boolean
   /** What a tap does, shown beside the octave. */
   hint?: string
+  /** A note to point out with an accent outline; the keyboard moves to its octave. */
+  highlight?: string | null
 }>()
 
 const emit = defineEmits<{ add: [note: string] }>()
@@ -34,6 +36,16 @@ function shift(delta: number) {
   if (octaves.value.includes(next)) picked.value = next
 }
 
+const highlightedMidi = computed(() => (props.highlight ? (Note.midi(props.highlight) ?? null) : null))
+watch(highlightedMidi, (midi) => {
+  if (midi == null) return
+  // This octave shows C to the C above it; stay put when the note is already on it.
+  const low = (octave.value + 1) * 12
+  if (midi >= low && midi <= low + 12) return
+  const home = Math.floor(midi / 12) - 1
+  if (octaves.value.includes(home)) picked.value = home
+})
+
 const WHITES = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'C']
 /** Black keys: the white key they follow, and both spellings. */
 const BLACKS = [
@@ -47,6 +59,11 @@ const BLACKS = [
 function key(name: string, oct: number) {
   const note = `${name}${oct}`
   return { note, enabled: playable.value.has(Note.midi(note) ?? -1) }
+}
+
+/** Sharp and flat spellings are one key, so compare pitch rather than names. */
+function isHighlighted(note: string) {
+  return highlightedMidi.value != null && Note.midi(note) === highlightedMidi.value
 }
 
 const whites = computed(() =>
@@ -99,6 +116,7 @@ const blacks = computed(() =>
           :key="white.note"
           type="button"
           class="flex items-end justify-center bg-ink-50 pb-2 text-sm font-bold text-ink-950 transition-colors active:bg-accent-300 disabled:opacity-25"
+          :class="isHighlighted(white.note) ? 'outline outline-2 -outline-offset-2 outline-accent-500' : ''"
           :aria-label="white.note"
           :disabled="!white.enabled"
           @click="emit('add', white.note)"
@@ -111,6 +129,7 @@ const blacks = computed(() =>
         :key="black.note"
         type="button"
         class="absolute top-0 flex h-[58%] w-[9%] -translate-x-1/2 items-end justify-center border border-ink-600 bg-ink-950 pb-1.5 text-[10px] text-ink-400 transition-colors active:bg-accent-500 disabled:opacity-40"
+        :class="isHighlighted(black.note) ? '!border-2 !border-accent-400' : ''"
         :style="{ left: black.left }"
         :aria-label="black.note"
         :disabled="!black.enabled"

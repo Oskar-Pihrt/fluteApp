@@ -1,3 +1,4 @@
+import { Note } from 'tonal'
 import { describe, expect, it } from 'vitest'
 import {
   addDays,
@@ -7,6 +8,7 @@ import {
   LONG_TONE_COUNT,
   longTones,
   noteDrill,
+  sheetReading,
   scaleForDay,
   scaleSteps,
   SCALE_KEYS,
@@ -141,5 +143,33 @@ describe('scales', () => {
     const b = scaleForDay(FLUTE, '2026-10-27')
     expect(a).not.toEqual(b)
     expect(scaleForDay(FLUTE, '2026-10-26')).toEqual(a)
+  })
+})
+
+describe('sheetReading', () => {
+  it('draws four notes the staff can show, never the same one twice running', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const set = sheetReading(FLUTE, {}, seededRandom(seed))
+      expect(set).toHaveLength(4)
+      set.forEach((s, i) => {
+        expect(FLUTE).toContain(s.midi)
+        expect(Note.midi(s.note)).toBe(s.midi)
+        expect(s.midi).toBeGreaterThanOrEqual(57) // A3: two ledger lines below
+        expect(s.midi).toBeLessThanOrEqual(84) // C6: two ledger lines above
+        if (i) expect(s.midi).not.toBe(set[i - 1].midi)
+      })
+    }
+  })
+
+  it('is repeatable from a seed and spells accidentals both ways', () => {
+    expect(sheetReading(FLUTE, {}, seededRandom(7))).toEqual(sheetReading(FLUTE, {}, seededRandom(7)))
+    const names = Array.from({ length: 60 }, (_, i) => sheetReading(FLUTE, {}, seededRandom(i)).map((s) => s.note)).flat()
+    expect(names.some((n) => n.includes('#'))).toBe(true)
+    expect(names.some((n) => /^[A-G]b/.test(n))).toBe(true)
+  })
+
+  it('falls back to the whole range when none of it sits near the staff', () => {
+    const high = Array.from({ length: 12 }, (_, i) => 96 + i)
+    expect(sheetReading(high, {}, seededRandom(1))).toHaveLength(4)
   })
 })
