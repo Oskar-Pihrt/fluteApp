@@ -35,6 +35,7 @@ const steps = ref<Step[]>([])
 /** The piece, drawn by the same engraver as a saved sheet. */
 const score = shallowRef<Score>(fromPitchList([]))
 const noteIds = ref<string[]>([])
+const fifths = ref(0)
 const index = ref(0)
 /** Per note: not read on the first try (a wrong key, or shown). */
 const missed = ref<boolean[]>([])
@@ -46,8 +47,12 @@ const finished = ref(false)
 const step = computed(() => steps.value[index.value] ?? null)
 
 function build() {
-  steps.value = sheetReading(range.value, practice.recordsFor(settings.instrumentId).reading, Math.random)
-  score.value = fromPitchList(steps.value.map((s) => ({ note: s.note, source: 'manual' as const })))
+  const set = sheetReading(range.value, practice.recordsFor(settings.instrumentId).reading, Math.random)
+  steps.value = set.steps
+  fifths.value = set.fifths
+  const piece = fromPitchList(set.steps.map((s) => ({ note: s.note, source: 'manual' as const })))
+  piece.measures[0].keyFifths = set.fifths
+  score.value = piece
   noteIds.value = notesOf(score.value).map((n) => n.id)
   index.value = 0
   missed.value = steps.value.map(() => false)
@@ -62,15 +67,16 @@ build()
 const selectedId = computed(() => (finished.value || wrong.value ? null : (noteIds.value[index.value] ?? null)))
 const flagged = computed(() => (wrong.value && !finished.value && noteIds.value[index.value] ? [noteIds.value[index.value]] : []))
 
-/** The black keys are labelled the way the current note is written. */
-const flats = computed(() => !!step.value && /^[A-G]b/.test(step.value.note))
+/** The black keys are labelled the way the sheet is written: flats in a flat key. */
+const flats = computed(() => fifths.value < 0 || (fifths.value === 0 && !!step.value && /^[A-G]b/.test(step.value.note)))
 const fingering = computed(() => (step.value ? (fingeringsForNote(step.value.note, context.value)[0] ?? null) : null))
 const chartHeight = computed(() => Math.round(Math.min(150, Math.max(90, (typeof window === 'undefined' ? 800 : window.innerHeight) * 0.17))))
 
 function tap(note: string) {
   const current = step.value
   if (!current || finished.value) return
-  if (Note.midi(note) === current.midi) {
+  // Only the name counts: the keyboard has one octave and the register isn't asked.
+  if ((Note.midi(note) ?? -1) % 12 === current.midi % 12) {
     practice.recordReading(settings.instrumentId, current.midi, missed.value[index.value])
     wrong.value = null
     revealed.value = false
@@ -156,7 +162,7 @@ onBeforeUnmount(() => practice.addTime((performance.now() - sessionStarted) / 10
           class="flex min-h-0 flex-1 items-center justify-center border border-amber-500/40 bg-amber-500/10 px-4 text-center text-sm text-amber-100"
           aria-live="polite"
         >
-          That was {{ noteLabel(wrong) }} — not this one. Try again.
+          That was {{ noteLabel(wrong).replace(/\d+$/, '') }} — not this one. Try again.
         </p>
         <section v-else-if="revealed" class="flex min-h-0 flex-1 flex-col gap-2" aria-live="polite">
           <p class="shrink-0 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
@@ -169,10 +175,10 @@ onBeforeUnmount(() => practice.addTime((performance.now() - sessionStarted) / 10
         </section>
         <p v-else class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 border border-ink-700 bg-ink-900 px-4 text-center">
           <span class="text-sm text-ink-200">Which note is the green one?</span>
-          <span class="text-xs text-ink-400">Tap it on the keys — mind the octave.</span>
+          <span class="text-xs text-ink-400">Tap its name on the keys — the key signature counts.</span>
         </p>
 
-        <PianoKeyboard class="shrink-0" :context="context" :flats="flats" :highlight="revealed ? step.note : null" hint="tap the green note" @add="tap" />
+        <PianoKeyboard class="shrink-0" :context="context" :flats="flats" :highlight="revealed ? step.note : null" any-octave @add="tap" />
 
         <button
           type="button"

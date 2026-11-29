@@ -163,26 +163,54 @@ export function noteDrill(
   return steps
 }
 
+/** Key signatures a sheet can have, in fifths: up to four flats or sharps. */
+const READING_KEYS = [-4, -3, -2, -1, 0, 1, 2, 3, 4] as const
+/** One note in this many is outside the key, written with an accidental. */
+const CHROMATIC_ONE_IN = 5
+const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11]
+
+export interface SheetReadingSet {
+  /** The key signature, in fifths: −2 is two flats. */
+  fifths: number
+  steps: Step[]
+}
+
 /**
- * One piece of sheet music to read: a few notes from the part of the range that
- * sits on or near the treble staff (at most two ledger lines out), drawn like the
- * notes drill — favouring the ones fumbled before, never the same note twice
- * in a row — but with each accidental spelled at random as a sharp or a flat,
- * since a page of music uses both.
+ * One piece of sheet music to read, in a random key: a few notes from the part
+ * of the range that sits on or near the treble staff (at most two ledger lines
+ * out), mostly in the key — so the key signature does the work a player has to
+ * learn — with now and then one outside it, written with an accidental.
+ * Favours notes fumbled before and never repeats a note straight away.
+ * Sharp keys are spelled with sharps, flat keys with flats.
  */
 export function sheetReading(
   range: readonly number[],
   stats: NoteStats,
   rng: () => number,
   count = SHEET_READING_COUNT,
-): Step[] {
+): SheetReadingSet {
+  const fifths = READING_KEYS[Math.floor(rng() * READING_KEYS.length)]
+  const tonic = (((fifths * 7) % 12) + 12) % 12
+  const inKey = (midi: number) => MAJOR_SCALE.includes((((midi - tonic) % 12) + 12) % 12)
+
   const readable = range.filter((midi) => {
     const relative = staffPosition(Note.fromMidiSharps(midi))?.relative
     return relative != null && relative >= READING_REACH.low && relative <= READING_REACH.high
   })
-  return noteDrill(readable.length ? readable : range, stats, rng, count).map((s) =>
-    s.note.includes('#') && rng() < 0.5 ? { note: Note.fromMidi(s.midi), midi: s.midi } : s,
-  )
+  const pool = readable.length ? readable : range
+  const diatonic = pool.filter(inKey)
+  const outside = pool.filter((midi) => !inKey(midi))
+
+  const picked = noteDrill(diatonic.length ? diatonic : pool, stats, rng, count).map((s) => s.midi)
+  for (let i = 0; i < picked.length && outside.length; i++) {
+    if (rng() >= 1 / CHROMATIC_ONE_IN) continue
+    const midi = outside[Math.floor(rng() * outside.length)]
+    if (midi !== picked[i - 1] && midi !== picked[i + 1]) picked[i] = midi
+  }
+
+  const sharps = fifths > 0 || (fifths === 0 && rng() < 0.5)
+  const steps = picked.map((midi) => ({ note: sharps ? Note.fromMidiSharps(midi) : Note.fromMidi(midi), midi }))
+  return { fifths, steps }
 }
 
 export interface ScaleKey {

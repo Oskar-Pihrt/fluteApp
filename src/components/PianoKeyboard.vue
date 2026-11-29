@@ -16,6 +16,8 @@ const props = defineProps<{
   hint?: string
   /** A note to point out with an accent outline; the keyboard moves to its octave. */
   highlight?: string | null
+  /** Every key is playable and there is no octave to pick: the name is what counts, not the register. */
+  anyOctave?: boolean
 }>()
 
 const emit = defineEmits<{ add: [note: string] }>()
@@ -38,7 +40,7 @@ function shift(delta: number) {
 
 const highlightedMidi = computed(() => (props.highlight ? (Note.midi(props.highlight) ?? null) : null))
 watch(highlightedMidi, (midi) => {
-  if (midi == null) return
+  if (midi == null || props.anyOctave) return
   // This octave shows C to the C above it; stay put when the note is already on it.
   const low = (octave.value + 1) * 12
   if (midi >= low && midi <= low + 12) return
@@ -58,12 +60,14 @@ const BLACKS = [
 
 function key(name: string, oct: number) {
   const note = `${name}${oct}`
-  return { note, enabled: playable.value.has(Note.midi(note) ?? -1) }
+  return { note, enabled: props.anyOctave || playable.value.has(Note.midi(note) ?? -1) }
 }
 
 /** Sharp and flat spellings are one key, so compare pitch rather than names. */
 function isHighlighted(note: string) {
-  return highlightedMidi.value != null && Note.midi(note) === highlightedMidi.value
+  const midi = Note.midi(note)
+  if (highlightedMidi.value == null || midi == null) return false
+  return props.anyOctave ? midi % 12 === highlightedMidi.value % 12 : midi === highlightedMidi.value
 }
 
 const whites = computed(() =>
@@ -84,7 +88,7 @@ const blacks = computed(() =>
 
 <template>
   <div class="space-y-2.5">
-    <div class="flex items-center gap-2">
+    <div v-if="!anyOctave" class="flex items-center gap-2">
       <button
         type="button"
         class="h-10 w-11 border border-ink-600 text-base text-ink-50 disabled:opacity-30"
