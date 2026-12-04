@@ -80,7 +80,7 @@ const title = computed(() =>
   exercise.value === 'scale' && scaleKey.value ? `${scaleName(scaleKey.value)} — up and down` : EXERCISE_TITLES[exercise.value],
 )
 const subtitle = computed(() => {
-  const part = inTraining.value ? `Part ${TRAINING.indexOf(exercise.value) + 1} of 3 · ` : ''
+  const part = inTraining.value ? `Part ${TRAINING.indexOf(exercise.value) + 1} of ${TRAINING.length} · ` : ''
   return `${part}note ${Math.min(index.value + 1, steps.value.length)} of ${steps.value.length}`
 })
 
@@ -261,7 +261,10 @@ function complete() {
 }
 
 function goNext() {
-  if (nextPart.value) void router.replace({ name: 'practiceSession', params: { exercise: nextPart.value }, query: { training: '1' } })
+  if (!nextPart.value) return
+  // Sheet reading has its own screen, answered on a keyboard rather than played.
+  if (nextPart.value === 'sheetReading') void router.replace({ name: 'sheetReading', query: { training: '1' } })
+  else void router.replace({ name: 'practiceSession', params: { exercise: nextPart.value }, query: { training: '1' } })
 }
 
 function again() {

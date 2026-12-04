@@ -1,5 +1,6 @@
 import { Note } from 'tonal'
 import { staffPosition } from './staff'
+import type { Duration, DurationType } from '@/score/model'
 
 /**
  * Daily practice: what to play today, and the streak that rewards playing it.
@@ -10,15 +11,18 @@ import { staffPosition } from './staff'
  * player's days, not UTC ones.
  */
 
-export type ExerciseId = 'longTones' | 'notes' | 'scale'
+export type ExerciseId = 'longTones' | 'notes' | 'scale' | 'sheetReading'
 
 /** The daily training, in the order it is played. */
-export const TRAINING: readonly ExerciseId[] = ['longTones', 'notes', 'scale']
+export const TRAINING: readonly ExerciseId[] = ['longTones', 'notes', 'scale', 'sheetReading']
+
+export const SHEET_READING_TITLE = 'Sheet reading'
 
 export const EXERCISE_TITLES: Record<ExerciseId, string> = {
   longTones: 'Long tones',
   notes: 'Notes & fingerings',
   scale: 'Scale',
+  sheetReading: SHEET_READING_TITLE,
 }
 
 export interface Step {
@@ -38,7 +42,6 @@ export const IN_TUNE_CENTS = 50
 export const TUNING_RANGE_CENTS = 100
 export const NOTES_COUNT = 20
 export const SHEET_READING_COUNT = 4
-export const SHEET_READING_TITLE = 'Sheet reading'
 /** Steps from the bottom line: two ledger lines below the staff and above it keep a note readable at a glance. */
 const READING_REACH = { low: -4, high: 12 } as const
 
@@ -169,17 +172,40 @@ const READING_KEYS = [-4, -3, -2, -1, 0, 1, 2, 3, 4] as const
 const CHROMATIC_ONE_IN = 5
 const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11]
 
+/** A few simple values, mostly quarters, so the piece reads as real written rhythm. */
+const READING_DURATIONS: readonly { type: DurationType; weight: number }[] = [
+  { type: 'quarter', weight: 5 },
+  { type: 'eighth', weight: 2 },
+  { type: 'half', weight: 1 },
+]
+
+function readingDuration(rng: () => number): Duration {
+  const total = READING_DURATIONS.reduce((sum, d) => sum + d.weight, 0)
+  let pick = rng() * total
+  for (const d of READING_DURATIONS) {
+    pick -= d.weight
+    if (pick < 0) return { type: d.type, dots: 0 }
+  }
+  return { type: 'quarter', dots: 0 }
+}
+
+export interface ReadingStep extends Step {
+  duration: Duration
+}
+
 export interface SheetReadingSet {
   /** The key signature, in fifths: −2 is two flats. */
   fifths: number
-  steps: Step[]
+  steps: ReadingStep[]
 }
 
 /**
  * One piece of sheet music to read, in a random key: a few notes from the part
  * of the range that sits on or near the treble staff (at most two ledger lines
  * out), mostly in the key — so the key signature does the work a player has to
- * learn — with now and then one outside it, written with an accidental.
+ * learn — with now and then one outside it, written with an accidental. Each
+ * note gets a duration too — mostly quarters, sometimes an eighth or a half —
+ * so the piece is read as rhythm, not just pitch.
  * Favours notes fumbled before and never repeats a note straight away.
  * Sharp keys are spelled with sharps, flat keys with flats.
  */
@@ -209,7 +235,11 @@ export function sheetReading(
   }
 
   const sharps = fifths > 0 || (fifths === 0 && rng() < 0.5)
-  const steps = picked.map((midi) => ({ note: sharps ? Note.fromMidiSharps(midi) : Note.fromMidi(midi), midi }))
+  const steps = picked.map((midi) => ({
+    note: sharps ? Note.fromMidiSharps(midi) : Note.fromMidi(midi),
+    midi,
+    duration: readingDuration(rng),
+  }))
   return { fifths, steps }
 }
 

@@ -91,6 +91,34 @@ export function fromPitchList(entries: readonly PitchListEntry[]): Score {
   )
 }
 
+/** A note with its duration, for a score built with rhythm from the start. */
+export interface RhythmListEntry {
+  note: string
+  duration: Duration
+  source?: 'manual' | 'detected'
+}
+
+/** A rhythm-mode score from a flat, timed note list, barred by `time`. */
+export function fromRhythmList(entries: readonly RhythmListEntry[], time: TimeSignature = DEFAULT_TIME, keyFifths?: number): Score {
+  const events: NoteEvent[] = entries.map(({ note, duration, source }) => ({
+    kind: 'note',
+    id: eventId(),
+    pitch: note,
+    duration,
+    ...(source ? { source } : {}),
+  }))
+  const groups = rebar(events, time)
+  return {
+    mode: 'rhythm',
+    clef: 'treble',
+    measures: groups.map((group, index) => ({
+      id: eventId(),
+      events: group,
+      ...(index === 0 ? { time, ...(keyFifths !== undefined ? { keyFifths } : {}) } : {}),
+    })),
+  }
+}
+
 /** The time signature in force at a measure. */
 export function timeAt(score: Score, measureIndex: number): TimeSignature {
   for (let i = measureIndex; i >= 0; i--) {

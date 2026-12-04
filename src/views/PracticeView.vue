@@ -18,7 +18,7 @@ import { useSettingsStore } from '@/stores/settings'
 /**
  * Practice — today's training and the streak it keeps.
  *
- * Three short parts in a fixed order; finishing all three counts the day. Each
+ * Short parts in a fixed order; finishing all of them counts the day. Each
  * exercise can also be played on its own from "Free practice", which adds to
  * the records but not the streak. One screen on a phone, no scrolling.
  */
@@ -33,16 +33,22 @@ const todaysKey = computed(() => scaleForDay(range.value, practice.today))
 const records = computed(() => practice.recordsFor(settings.instrumentId))
 
 /** Rough minutes per part, for the "left" estimate. */
-const MINUTES: Record<ExerciseId, number> = { longTones: 3, notes: 4, scale: 3 }
+const MINUTES: Record<ExerciseId, number> = { longTones: 3, notes: 4, scale: 3, sheetReading: 2 }
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
+
+const DETAILS: Record<ExerciseId, string> = {
+  longTones: '5 notes · held 8 s each',
+  notes: '20 notes from your range',
+  scale: 'one octave up and down',
+  sheetReading: '4 notes on the staff',
+}
 
 const steps = computed(() =>
   TRAINING.map((id, i) => ({
     id,
     title: id === 'scale' && todaysKey.value ? `Scale — ${scaleName(todaysKey.value)}` : EXERCISE_TITLES[id],
-    detail:
-      id === 'longTones' ? '5 notes · held 8 s each' : id === 'notes' ? '20 notes from your range' : 'one octave up and down',
+    detail: DETAILS[id],
     state: i < practice.partsDone ? 'done' : i === practice.partsDone ? 'current' : 'pending',
   })),
 )
@@ -55,6 +61,15 @@ const startLabel = computed(() => {
   const next = practice.nextPart
   if (!next) return ''
   return `${practice.partsDone ? 'Continue' : 'Start'} — ${EXERCISE_TITLES[next]}`
+})
+
+/** Sheet reading has its own screen, answered on a keyboard rather than played. */
+const nextTo = computed<RouteLocationRaw | null>(() => {
+  const next = practice.nextPart
+  if (!next) return null
+  return next === 'sheetReading'
+    ? { name: 'sheetReading', query: { training: '1' } }
+    : { name: 'practiceSession', params: { exercise: next }, query: { training: '1' } }
 })
 
 const bestHold = computed(() => {
@@ -133,11 +148,11 @@ const FREE: { to: RouteLocationRaw; title: string; record: () => string }[] = [
         <h2 class="text-base">Today’s training</h2>
         <p class="text-xs text-ink-400">
           <template v-if="practice.doneToday">Done for today</template>
-          <template v-else>{{ practice.partsDone }} of 3 · ~{{ minutesLeft }} min left</template>
+          <template v-else>{{ practice.partsDone }} of {{ TRAINING.length }} · ~{{ minutesLeft }} min left</template>
         </p>
       </div>
       <div class="h-1.5 bg-ink-800">
-        <div class="h-full bg-accent-400 transition-[width]" :style="{ width: `${(practice.partsDone / 3) * 100}%` }" />
+        <div class="h-full bg-accent-400 transition-[width]" :style="{ width: `${(practice.partsDone / TRAINING.length) * 100}%` }" />
       </div>
       <ol>
         <li v-for="(step, i) in steps" :key="step.id" class="flex items-center gap-3 border-t border-ink-800 py-2.5 short:py-1.5">
@@ -161,8 +176,8 @@ const FREE: { to: RouteLocationRaw; title: string; record: () => string }[] = [
         </li>
       </ol>
       <RouterLink
-        v-if="practice.nextPart"
-        :to="{ name: 'practiceSession', params: { exercise: practice.nextPart }, query: { training: '1' } }"
+        v-if="nextTo"
+        :to="nextTo"
         class="flex h-12 items-center justify-center bg-accent-400 text-base font-semibold text-ink-950 transition-colors hover:bg-accent-300 active:bg-accent-500"
       >
         {{ startLabel }}

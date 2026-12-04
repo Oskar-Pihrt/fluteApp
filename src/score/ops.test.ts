@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { durationTicks, type Score } from './model'
 import {
   fromPitchList,
+  fromRhythmList,
   fromSequence,
   measureFill,
   notesOf,
@@ -44,6 +45,22 @@ describe('pitch lists', () => {
     expect(items.map((i) => i.barAfter)).toEqual([true, false])
     const back = fromSequence(items, score)
     expect(back).toEqual(score)
+  })
+})
+
+describe('rhythm lists', () => {
+  it('bars a timed note list by the time signature and carries the key', () => {
+    const q = { type: 'quarter' as const, dots: 0 }
+    const score = fromRhythmList(
+      ['C5', 'D5', 'E5', 'F5', 'G5', 'A5'].map((note) => ({ note, duration: q })),
+      { beats: 3, beatType: 4 },
+      -2,
+    )
+    expect(score.mode).toBe('rhythm')
+    expect(pitches(score)).toEqual([['C5', 'D5', 'E5'], ['F5', 'G5', 'A5']])
+    expect(score.measures[0].time).toEqual({ beats: 3, beatType: 4 })
+    expect(score.measures[0].keyFifths).toBe(-2)
+    expect(measureFill(score)).toEqual(['ok', 'ok'])
   })
 })
 

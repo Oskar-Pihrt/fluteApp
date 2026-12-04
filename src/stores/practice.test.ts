@@ -24,7 +24,7 @@ describe('parsePractice', () => {
     expect(parsed.completedDays).toEqual(['2026-10-24', '2026-10-25'])
     expect(parsed.bestStreak).toBe(0)
     expect(parsed.totalSeconds).toBe(600)
-    expect(parsed.training).toEqual({ day: '2026-10-26', partsDone: 3 })
+    expect(parsed.training).toEqual({ day: '2026-10-26', partsDone: 4 })
     expect(parsed.records.flute).toEqual({
       bestHold: { '69': 12.5 },
       notes: { '62': { attempts: 3, misses: 3 } },
@@ -39,7 +39,7 @@ describe('parsePractice', () => {
 describe('practice store', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it('completes the day only after all three parts, in order', () => {
+  it('completes the day only after all four parts, in order', () => {
     const store = usePracticeStore()
     store.today = '2026-10-26'
     store.finishPart('notes')
@@ -49,6 +49,9 @@ describe('practice store', () => {
     expect(store.doneToday).toBe(false)
     expect(store.nextPart).toBe('scale')
     store.finishPart('scale')
+    expect(store.doneToday).toBe(false)
+    expect(store.nextPart).toBe('sheetReading')
+    store.finishPart('sheetReading')
     expect(store.doneToday).toBe(true)
     expect(store.streak).toBe(1)
     expect(store.bestStreak).toBe(1)
@@ -67,7 +70,7 @@ describe('practice store', () => {
     const store = usePracticeStore()
     for (const day of ['2026-10-25', '2026-10-26']) {
       store.today = day
-      for (const part of ['longTones', 'notes', 'scale'] as const) store.finishPart(part)
+      for (const part of ['longTones', 'notes', 'scale', 'sheetReading'] as const) store.finishPart(part)
     }
     expect(store.streak).toBe(2)
     expect(store.bestStreak).toBe(2)

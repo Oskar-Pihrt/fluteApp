@@ -190,4 +190,17 @@ describe('sheetReading', () => {
     const high = Array.from({ length: 12 }, (_, i) => 96 + i)
     expect(sheetReading(high, {}, seededRandom(1)).steps).toHaveLength(4)
   })
+
+  it('gives every note a duration, mostly quarters', () => {
+    const counts: Record<string, number> = {}
+    for (let seed = 0; seed < 100; seed++) {
+      const { steps } = sheetReading(FLUTE, {}, seededRandom(seed))
+      for (const s of steps) {
+        expect(s.duration.dots).toBe(0)
+        counts[s.duration.type] = (counts[s.duration.type] ?? 0) + 1
+      }
+    }
+    expect(Object.keys(counts).sort()).toEqual(['eighth', 'half', 'quarter'])
+    expect(counts.quarter).toBeGreaterThan(counts.eighth + counts.half)
+  })
 })
